@@ -1,0 +1,18 @@
+server:
+  port: "8080"
+  host: "0.0.0.0"
+  timeout_seconds: 15
+
+database:
+  host: "postgres_db"
+  port: 5432
+  user: "postgres"
+  password: "db_password"
+  name: "postgres_db"
+  ssl_mode: "disable"
+  max_conns: 20
+  min_conns: 20
+  max_conns_lifetime: 60
+  max_conns_idletime: 30
+  healthcheck_period: 1
+  migrations_dir: "cmd/migrations"
