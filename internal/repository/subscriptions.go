@@ -33,7 +33,7 @@ func (r *SubscriptionsRepository) GetSubscriptions(
     `
 	rows, err := r.p.Query(ctx, query, limit, offset)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to query rows: %w", err)
 	}
 	defer rows.Close()
 
@@ -44,12 +44,12 @@ func (r *SubscriptionsRepository) GetSubscriptions(
 			&data.ID, &data.ServiceName, &data.Price, &data.UserID, &data.StartDate, &data.EndDate,
 		)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("failed to scan row: %w", err)
 		}
 		datas = append(datas, data)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed rows.Err() query failed: %w", err)
 	}
 	return datas, nil
 }
@@ -71,7 +71,7 @@ func (r *SubscriptionsRepository) GetSubscription(
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrRecordNotFound
 		}
-		return nil, err
+		return nil, fmt.Errorf("failed to query rows: %w", err)
 	}
 
 	return &data, nil
@@ -83,7 +83,7 @@ func (r *SubscriptionsRepository) CreateSubscription(
 
 	tx, err := r.p.Begin(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to begin transaction: %w", err)
 	}
 	defer tx.Rollback(ctx)
 
@@ -99,7 +99,7 @@ func (r *SubscriptionsRepository) CreateSubscription(
 		&data.ID, &data.ServiceName, &data.Price, &data.UserID, &data.StartDate, &data.EndDate,
 	)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to query rows: %w", err)
 	}
 
 	if err = tx.Commit(ctx); err != nil {
@@ -115,7 +115,7 @@ func (r *SubscriptionsRepository) UpdateSubscription(
 
 	tx, err := r.p.Begin(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed begin transaction: %w", err)
 	}
 	defer tx.Rollback(ctx)
 
@@ -136,7 +136,7 @@ func (r *SubscriptionsRepository) UpdateSubscription(
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrRecordNotFound
 		}
-		return nil, err
+		return nil, fmt.Errorf("failed query rows: %w", err)
 	}
 
 	if err = tx.Commit(ctx); err != nil {
@@ -148,7 +148,7 @@ func (r *SubscriptionsRepository) UpdateSubscription(
 func (r *SubscriptionsRepository) DeleteSubscription(ctx context.Context, id int64) error {
 	tx, err := r.p.Begin(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed begin transaction: %w", err)
 	}
 	defer tx.Rollback(ctx)
 
@@ -156,11 +156,11 @@ func (r *SubscriptionsRepository) DeleteSubscription(ctx context.Context, id int
 
 	result, err := tx.Exec(ctx, query, id)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed execute query: %w", err)
 	}
 
 	if result.RowsAffected() == 0 {
-		return errors.New("record not found")
+		return ErrRecordNotFound
 	}
 
 	if err = tx.Commit(ctx); err != nil {
@@ -179,9 +179,9 @@ func (r *SubscriptionsRepository) GetSubscriptionsSum(
 		FROM subscriptions
 		WHERE
 			start_date >= $1
-			AND start_date <= $2
+			AND end_date <= $2
 			AND user_id = $3
-			AND service_name = $4
+			AND (service_name = $4 OR $4 = '')
 	`
 
 	rows, err := r.p.Query(ctx, query, data.StartDate, data.EndDate, data.UserId, data.ServiceName)

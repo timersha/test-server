@@ -4,9 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
-	"stackbridge/internal/logger"
+	l "stackbridge/internal/logger"
 	m "stackbridge/internal/model"
 	repo "stackbridge/internal/repository"
 	"strconv"
@@ -44,6 +45,10 @@ func (h *SubscriptionsHandler) GetSubscription(w http.ResponseWriter, r *http.Re
 
 	id, err := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
 	if err != nil {
+		// TODO: Add Request id
+		l.Error(ctx,
+			fmt.Sprintf("Couldn't parse user_id with error: %s", err.Error()),
+		)
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -54,9 +59,15 @@ func (h *SubscriptionsHandler) GetSubscription(w http.ResponseWriter, r *http.Re
 	s, err := h.r.GetSubscription(c, id)
 	if err != nil {
 		if errors.Is(err, repo.ErrRecordNotFound) {
+			l.Error(ctx,
+				fmt.Sprintf("Entry in DB with user_id: %d not found with error: %s", id, err.Error()),
+			)
 			http.Error(w, "Subscription not found", http.StatusNotFound)
 			return
 		}
+		l.Error(ctx,
+			fmt.Sprintf("Failed to find entry in DB with user_id: %d with error: %s", id, err.Error()),
+		)
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
@@ -83,8 +94,19 @@ func (h *SubscriptionsHandler) GetSubscriptions(w http.ResponseWriter, r *http.R
 
 	query := r.URL.Query()
 	limit, err := strconv.ParseInt(query.Get("limit"), 10, 64)
+	if err != nil {
+		l.Error(ctx,
+			fmt.Sprintf("Failed to parse limit with error %s:", err.Error()),
+		)
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
 	offset, err := strconv.ParseInt(query.Get("offset"), 10, 64)
 	if err != nil {
+		l.Error(ctx,
+			fmt.Sprintf("Failed to parse offset with error: %s", err.Error()),
+		)
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -94,6 +116,9 @@ func (h *SubscriptionsHandler) GetSubscriptions(w http.ResponseWriter, r *http.R
 
 	s, err := h.r.GetSubscriptions(c, int(limit), int(offset))
 	if err != nil {
+		l.Error(ctx,
+			fmt.Sprintf("Failed to get subscriptions from DB with error: %s", err.Error()),
+		)
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
@@ -120,13 +145,19 @@ func (h *SubscriptionsHandler) CreateSubscription(w http.ResponseWriter, r *http
 		_, _ = io.Copy(io.Discard, r.Body)
 		err := r.Body.Close()
 		if err != nil {
-			logger.Error(ctx, err)
+			// TODO: Add request id
+			l.Error(ctx,
+				fmt.Sprintf("Failed to close body with error: %s", err.Error()),
+			)
 		}
 	}()
 
 	var s m.CreateSubscription
 	err := json.NewDecoder(r.Body).Decode(&s)
 	if err != nil {
+		l.Error(ctx,
+			fmt.Sprintf("Failed to decode body with error: %s", err.Error()),
+		)
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
@@ -136,6 +167,9 @@ func (h *SubscriptionsHandler) CreateSubscription(w http.ResponseWriter, r *http
 
 	new_s, err := h.r.CreateSubscription(c, &s)
 	if err != nil {
+		l.Error(ctx,
+			fmt.Sprintf("Failed to create subscription in DB with error: %s", err.Error()),
+		)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -165,13 +199,19 @@ func (h *SubscriptionsHandler) UpdateSubscription(w http.ResponseWriter, r *http
 		_, _ = io.Copy(io.Discard, r.Body)
 		err := r.Body.Close()
 		if err != nil {
-			logger.Error(ctx, err)
+			// TODO: Add request id
+			l.Error(ctx,
+				fmt.Sprintf("Failed to close body with error: %s", err.Error()),
+			)
 		}
 	}()
 
 	var s m.Subscription
 	err := json.NewDecoder(r.Body).Decode(&s)
 	if err != nil {
+		l.Error(ctx,
+			fmt.Sprintf("Failed to decode subscription model with error: %s", err.Error()),
+		)
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
@@ -182,9 +222,15 @@ func (h *SubscriptionsHandler) UpdateSubscription(w http.ResponseWriter, r *http
 	updated_s, err := h.r.UpdateSubscription(c, &s)
 	if err != nil {
 		if errors.Is(err, repo.ErrRecordNotFound) {
+			l.Error(ctx,
+				fmt.Sprintf("Failed to find subscription in DB for updating with error: %s", err.Error()),
+			)
 			http.Error(w, "Target document doesn't exist", http.StatusNotFound)
 			return
 		}
+		l.Error(ctx,
+			fmt.Sprintf("Failed to update subscription in DB with error: %s", err.Error()),
+		)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -210,6 +256,9 @@ func (h *SubscriptionsHandler) DeleteSubscription(w http.ResponseWriter, r *http
 
 	id, err := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
 	if err != nil {
+		l.Error(ctx,
+			fmt.Sprintf("Failed to parse user_id with error: %s", err.Error()),
+		)
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -219,6 +268,9 @@ func (h *SubscriptionsHandler) DeleteSubscription(w http.ResponseWriter, r *http
 
 	err = h.r.DeleteSubscription(c, id)
 	if err != nil {
+		l.Error(ctx, fmt.Sprintf(
+			"Failed to delete subscription by user_id: %d with error: %s", id, err.Error()),
+		)
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
@@ -250,39 +302,82 @@ func (h *SubscriptionsHandler) GetSubscriptionsSum(
 		_, _ = io.Copy(io.Discard, r.Body)
 		err := r.Body.Close()
 		if err != nil {
-			logger.Error(ctx, err)
+			// TODO: Add request id
+			l.Error(ctx, fmt.Sprintf(
+				"Failed to close body with error: %s", err.Error()),
+			)
 		}
 	}()
 
 	var s m.SubscriptionsSum
 	err := json.NewDecoder(r.Body).Decode(&s)
 	if err != nil {
+		l.Error(ctx, fmt.Sprintf(
+			"Failed to decode subscription summary model with error: %s", err.Error()),
+		)
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
 
-	if s.StartDate.IsZero() || s.EndDate.IsZero() || s.UserId == uuid.Nil || s.ServiceName == "" {
-		http.Error(w, "Missing parameters: 'from', 'to', 'user_id', and 'subscription_name' are all mandatory", http.StatusBadRequest)
+	if s.StartDate.IsZero() {
+		errStr := fmt.Sprintf("Invalid StartDate parameter: %s", s.StartDate.GoString())
+		l.Error(ctx, errStr)
+		http.Error(w, errStr, http.StatusBadRequest)
 		return
 	}
 
-	// _, err = time.Parse("2006-01-02", s.StartDate.String())
-	// if err != nil {
-	// 	http.Error(w, "Invalid 'from' date format. Use YYYY-MM-DD", http.StatusBadRequest)
+	if s.EndDate.IsZero() {
+		errStr := fmt.Sprintf(
+			"Invalid EndDate parameter: %s", s.EndDate.GoString(),
+		)
+		l.Error(ctx, errStr)
+		http.Error(w, errStr, http.StatusBadRequest)
+		return
+	}
+
+	if s.UserId == uuid.Nil {
+		errStr := fmt.Sprintf(
+			"Invalid UserId parameter: %s", s.UserId.String(),
+		)
+		l.Error(ctx, errStr)
+		http.Error(w, errStr, http.StatusBadRequest)
+		return
+	}
+
+	// if s.ServiceName == "" {
+	// 	errStr := fmt.Sprintf("Invalid ServiceName parameter: %s", s.ServiceName)
+	// 	l.Error(ctx, errStr)
+	// 	http.Error(w, errStr, http.StatusBadRequest)
 	// 	return
 	// }
 
-	// _, err = time.Parse("2006-01-02", s.EndDate.String())
-	// if err != nil {
-	// 	http.Error(w, "Invalid 'to' date format. Use YYYY-MM-DD", http.StatusBadRequest)
-	// 	return
-	// }
+	if s.StartDate.After(s.EndDate) {
+		l.Error(ctx,
+			fmt.Sprintf(
+				"StartDate: %s has to be earlier than EndDate: %s",
+				s.StartDate.GoString(),
+				s.EndDate.GoString(),
+			),
+		)
+
+		http.Error(w,
+			"Invalid date range: 'start_date' cannot occur after 'end_date'", http.StatusBadRequest,
+		)
+		return
+	}
 
 	c, cancel := context.WithTimeout(ctx, dbTimeout)
 	defer cancel()
 
 	sum, err := h.r.GetSubscriptionsSum(c, &s)
 	if err != nil {
+		errStr := fmt.Sprintf(
+			"Failed to subscriptions summary with error: %s", err.Error(),
+		)
+		summaryStr := fmt.Sprintf(
+			"UserId : %s , ServiceName: %s , StartDate: %s , EndDate: %s", s.UserId.String(), s.ServiceName, s.StartDate.GoString(), s.EndDate.GoString(),
+		)
+		l.Error(ctx, errStr, summaryStr)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
