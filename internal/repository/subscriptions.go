@@ -14,15 +14,38 @@ var (
 	ErrRecordNotFound = errors.New("record not found")
 )
 
-type SubscriptionsRepository struct {
+type SubscriptionsStore struct {
 	p *pgxpool.Pool
 }
 
-func NewSubscriptionsRepository(p *pgxpool.Pool) *SubscriptionsRepository {
-	return &SubscriptionsRepository{p: p}
+func NewSubscriptionsStore(p *pgxpool.Pool) *SubscriptionsStore {
+	return &SubscriptionsStore{p: p}
 }
 
-func (r *SubscriptionsRepository) GetSubscriptions(
+func (r *SubscriptionsStore) GetSubscription(
+	ctx context.Context, id int64,
+) (*m.Subscription, error) {
+	query := `
+		SELECT id, service_name, price, user_id, start_date, end_date
+		FROM subscriptions
+		WHERE id = $1
+	`
+	var data m.Subscription
+	err := r.p.QueryRow(ctx, query, id).Scan(
+		&data.ID, &data.ServiceName, &data.Price, &data.UserID, &data.StartDate, &data.EndDate,
+	)
+
+	if err == nil {
+		return &data, nil
+	}
+
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrRecordNotFound
+	}
+	return nil, fmt.Errorf("failed to query rows: %w", err)
+}
+
+func (r *SubscriptionsStore) GetSubscriptions(
 	ctx context.Context, limit, offset int,
 ) ([]m.Subscription, error) {
 	query := `
@@ -54,30 +77,7 @@ func (r *SubscriptionsRepository) GetSubscriptions(
 	return datas, nil
 }
 
-func (r *SubscriptionsRepository) GetSubscription(
-	ctx context.Context, id int64,
-) (*m.Subscription, error) {
-	query := `
-		SELECT id, service_name, price, user_id, start_date, end_date
-		FROM subscriptions
-		WHERE id = $1
-	`
-	var data m.Subscription
-	err := r.p.QueryRow(ctx, query, id).Scan(
-		&data.ID, &data.ServiceName, &data.Price, &data.UserID, &data.StartDate, &data.EndDate,
-	)
-
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrRecordNotFound
-		}
-		return nil, fmt.Errorf("failed to query rows: %w", err)
-	}
-
-	return &data, nil
-}
-
-func (r *SubscriptionsRepository) CreateSubscription(
+func (r *SubscriptionsStore) CreateSubscription(
 	ctx context.Context, info *m.CreateSubscription,
 ) (*m.Subscription, error) {
 
@@ -109,7 +109,7 @@ func (r *SubscriptionsRepository) CreateSubscription(
 	return &data, nil
 }
 
-func (r *SubscriptionsRepository) UpdateSubscription(
+func (r *SubscriptionsStore) UpdateSubscription(
 	ctx context.Context, info *m.Subscription,
 ) (*m.Subscription, error) {
 
@@ -145,7 +145,7 @@ func (r *SubscriptionsRepository) UpdateSubscription(
 	return &data, nil
 }
 
-func (r *SubscriptionsRepository) DeleteSubscription(ctx context.Context, id int64) error {
+func (r *SubscriptionsStore) DeleteSubscription(ctx context.Context, id int64) error {
 	tx, err := r.p.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("failed begin transaction: %w", err)
@@ -169,7 +169,7 @@ func (r *SubscriptionsRepository) DeleteSubscription(ctx context.Context, id int
 	return nil
 }
 
-func (r *SubscriptionsRepository) GetSubscriptionsSum(
+func (r *SubscriptionsStore) GetSubscriptionsSum(
 	ctx context.Context, data *m.SubscriptionsSum,
 ) (*m.SubscriptionsSummary, error) {
 	query := `

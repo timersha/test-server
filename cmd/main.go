@@ -45,7 +45,7 @@ func main() {
 	}
 
 	// Create repo, handler and setup router
-	s_repo := r.NewSubscriptionsRepository(p)
+	s_repo := r.NewSubscriptionsStore(p)
 	subscriptions_h := api.NewSubscriptionsHandler(s_repo)
 	h := api.SetupRouter(ctx, subscriptions_h)
 

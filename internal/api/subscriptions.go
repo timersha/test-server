@@ -21,11 +21,20 @@ const (
 	maxBodyBytes = 1024 * 1024
 )
 
-type SubscriptionsHandler struct {
-	r *repo.SubscriptionsRepository
+type SubscriptionsRepository interface {
+	GetSubscription(ctx context.Context, id int64) (*m.Subscription, error)
+	GetSubscriptions(ctx context.Context, limit, offset int) ([]m.Subscription, error)
+	CreateSubscription(ctx context.Context, s *m.CreateSubscription) (*m.Subscription, error)
+	UpdateSubscription(ctx context.Context, s *m.Subscription) (*m.Subscription, error)
+	DeleteSubscription(ctx context.Context, id int64) error
+	GetSubscriptionsSum(ctx context.Context, s *m.SubscriptionsSum) (*m.SubscriptionsSummary, error)
 }
 
-func NewSubscriptionsHandler(repo *repo.SubscriptionsRepository) *SubscriptionsHandler {
+type SubscriptionsHandler struct {
+	r SubscriptionsRepository
+}
+
+func NewSubscriptionsHandler(repo SubscriptionsRepository) *SubscriptionsHandler {
 	return &SubscriptionsHandler{r: repo}
 }
 
@@ -45,7 +54,6 @@ func (h *SubscriptionsHandler) GetSubscription(w http.ResponseWriter, r *http.Re
 
 	id, err := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
 	if err != nil {
-		// TODO: Add Request id
 		l.Error(ctx,
 			fmt.Sprintf("Couldn't parse user_id with error: %s", err.Error()),
 		)
@@ -145,7 +153,6 @@ func (h *SubscriptionsHandler) CreateSubscription(w http.ResponseWriter, r *http
 		_, _ = io.Copy(io.Discard, r.Body)
 		err := r.Body.Close()
 		if err != nil {
-			// TODO: Add request id
 			l.Error(ctx,
 				fmt.Sprintf("Failed to close body with error: %s", err.Error()),
 			)
@@ -198,12 +205,12 @@ func (h *SubscriptionsHandler) UpdateSubscription(w http.ResponseWriter, r *http
 	defer func() {
 		_, _ = io.Copy(io.Discard, r.Body)
 		err := r.Body.Close()
-		if err != nil {
-			// TODO: Add request id
-			l.Error(ctx,
-				fmt.Sprintf("Failed to close body with error: %s", err.Error()),
-			)
+		if err == nil {
+			return
 		}
+		l.Error(ctx,
+			fmt.Sprintf("Failed to close body with error: %s", err.Error()),
+		)
 	}()
 
 	var s m.Subscription
@@ -301,12 +308,12 @@ func (h *SubscriptionsHandler) GetSubscriptionsSum(
 	defer func() {
 		_, _ = io.Copy(io.Discard, r.Body)
 		err := r.Body.Close()
-		if err != nil {
-			// TODO: Add request id
-			l.Error(ctx, fmt.Sprintf(
-				"Failed to close body with error: %s", err.Error()),
-			)
+		if err == nil {
+			return
 		}
+		l.Error(ctx,
+			fmt.Sprintf("Failed to close body with error: %s", err.Error()),
+		)
 	}()
 
 	var s m.SubscriptionsSum
