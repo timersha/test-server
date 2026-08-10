@@ -10,12 +10,17 @@ import (
 	_ "stackbridge/docs"
 
 	"github.com/go-chi/chi/v5"
+	m "github.com/go-chi/chi/v5/middleware"
 	httpSwagger "github.com/swaggo/http-swagger/v2"
 )
 
 func SetupRouter(ctx context.Context, h *SubscriptionsHandler) http.Handler {
 
 	r := chi.NewRouter()
+
+	r.Use(m.RequestID)
+	r.Use(m.Logger)
+	r.Use(m.Recoverer)
 
 	r.Get("/swagger/*", Swagger)
 
