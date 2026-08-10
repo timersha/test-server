@@ -101,7 +101,13 @@ func (h *SubscriptionsHandler) GetSubscriptions(w http.ResponseWriter, r *http.R
 	ctx := r.Context()
 
 	query := r.URL.Query()
-	limit, err := strconv.ParseInt(query.Get("limit"), 10, 64)
+
+	limitStr := query.Get("limit")
+	if limitStr == "" {
+		limitStr = "10"
+	}
+
+	limit, err := strconv.ParseInt(limitStr, 10, 64)
 	if err != nil {
 		l.Error(ctx,
 			fmt.Sprintf("Failed to parse limit with error %s:", err.Error()),
@@ -110,12 +116,33 @@ func (h *SubscriptionsHandler) GetSubscriptions(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	offset, err := strconv.ParseInt(query.Get("offset"), 10, 64)
-	if err != nil {
-		l.Error(ctx,
-			fmt.Sprintf("Failed to parse offset with error: %s", err.Error()),
+	if 100 <= limit || limit <= 0 {
+		errStr := fmt.Sprintf(
+			"Validation failed: limit must be '100 >= limit > 0', got %d", limit,
 		)
+		l.Error(ctx, errStr)
+		http.Error(w, errStr, http.StatusBadRequest)
+		return
+	}
+
+	offsetStr := query.Get("offset")
+	if offsetStr == "" {
+		offsetStr = "0"
+	}
+	offset, err := strconv.ParseInt(offsetStr, 10, 64)
+	if err != nil {
+		errStr := fmt.Sprintf("Failed to parse offset with error: %s", err.Error())
+		l.Error(ctx, errStr)
 		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	if offset < 0 {
+		errStr := fmt.Sprintf(
+			"Validation failed: offset cannot be negative numbers, got %d", offset,
+		)
+		l.Error(ctx, errStr)
+		http.Error(w, errStr, http.StatusBadRequest)
 		return
 	}
 
@@ -127,8 +154,11 @@ func (h *SubscriptionsHandler) GetSubscriptions(w http.ResponseWriter, r *http.R
 		l.Error(ctx,
 			fmt.Sprintf("Failed to get subscriptions from DB with error: %s", err.Error()),
 		)
-		http.Error(w, err.Error(), http.StatusNotFound)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
+	}
+	if s == nil {
+		s = make([]m.Subscription, 0)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
